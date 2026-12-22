@@ -651,6 +651,21 @@ class Config {
     wasmtime_config_asan_compatible_code_set(ptr.get(), enable);
   }
 
+  /// \brief Configures the target triple that this configuration will produce
+  /// machine code for.
+  ///
+  /// https://docs.wasmtime.dev/api/wasmtime/struct.Config.html#method.target
+  Result<std::monostate> target(const std::string &target) {
+    if (target.find('\0') != std::string::npos) {
+      return Error("target triple contains embedded NUL byte");
+    }
+    auto *error = wasmtime_config_target_set(ptr.get(), target.c_str());
+    if (error != nullptr) {
+      return Error(error);
+    }
+    return std::monostate();
+  }
+
   /// \brief Configures whether mach ports are used on macOS
   ///
   /// https://docs.wasmtime.dev/api/wasmtime/struct.Config.html#method.macos_use_mach_ports

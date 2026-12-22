@@ -7,9 +7,13 @@
 
 #include <cstdlib>
 #include <memory>
+#include <vector>
+#include <wasmtime/conf.h>
 #include <wasmtime/config.hh>
 #include <wasmtime/engine.h>
+#include <wasmtime/error.hh>
 #include <wasmtime/helpers.hh>
+#include <wasmtime/span.hh>
 
 namespace wasmtime {
 
@@ -38,6 +42,19 @@ class Engine {
     }
   }
 
+  /// \brief Creates an engine with the specified compilation settings,
+  /// returning an error instead of aborting if configuration validation fails.
+  ///
+  /// https://docs.wasmtime.dev/api/wasmtime/struct.Engine.html#method.new
+  static Result<Engine> create(Config config) {
+    wasm_engine_t *ret = nullptr;
+    auto *error = wasmtime_engine_new(config.capi_release(), &ret);
+    if (error != nullptr) {
+      return Error(error);
+    }
+    return Engine(ret);
+  }
+
   /// \brief Increments the current epoch which may result in interrupting
   /// currently executing WebAssembly in connected stores if the epoch is now
   /// beyond the configured threshold.
@@ -45,6 +62,31 @@ class Engine {
 
   /// \brief Returns whether this engine is using Pulley for execution.
   bool is_pulley() const { return wasmtime_engine_is_pulley(ptr.get()); }
+
+#ifdef WASMTIME_FEATURE_COMPILER
+  /// \brief Compiles a WebAssembly binary directly to serialized `.cwasm` bytes
+  /// without checking native host compatibility (supports cross-compilation).
+  ///
+  /// Only binary WebAssembly input is accepted (WAT text is rejected, unlike
+  /// Rust's `Engine::precompile_module`).
+  ///
+  /// https://docs.wasmtime.dev/api/wasmtime/struct.Engine.html#method.precompile_module
+  Result<std::vector<uint8_t>>
+  precompile_module(Span<const uint8_t> wasm) const {
+    wasm_byte_vec_t bytes{};
+    auto *error = wasmtime_engine_precompile_module(ptr.get(), wasm.data(),
+                                                    wasm.size(), &bytes);
+    if (error != nullptr) {
+      return Error(error);
+    }
+    std::vector<uint8_t> ret;
+    // NOLINTNEXTLINE
+    Span<uint8_t> raw(reinterpret_cast<uint8_t *>(bytes.data), bytes.size);
+    ret.assign(raw.begin(), raw.end());
+    wasm_byte_vec_delete(&bytes);
+    return ret;
+  }
+#endif // WASMTIME_FEATURE_COMPILER
 };
 
 } // namespace wasmtime

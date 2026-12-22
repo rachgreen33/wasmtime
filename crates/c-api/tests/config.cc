@@ -142,3 +142,25 @@ TEST(Config, MemoryCreator) {
     }
   }
 }
+
+TEST(Config, Target) {
+  Config x86_config;
+  auto x86_result = x86_config.target("x86_64-unknown-linux-gnu");
+  EXPECT_TRUE(x86_result) << x86_result.err().message();
+
+  Config arm_config;
+  auto arm_result = arm_config.target("aarch64-unknown-linux-gnu");
+  EXPECT_TRUE(arm_result) << arm_result.err().message();
+
+  Config invalid_config;
+  EXPECT_FALSE(invalid_config.target("not-a-valid-triple"));
+
+  Config nul_config;
+  std::string target_with_nul("x86_64-unknown-linux-gnu\0extra", 30);
+  auto nul_result = nul_config.target(target_with_nul);
+  ASSERT_FALSE(nul_result);
+  EXPECT_NE(nul_result.err().message().find("NUL"), std::string::npos);
+
+  Config utf8_config;
+  EXPECT_FALSE(utf8_config.target("\xff\xfe"));
+}

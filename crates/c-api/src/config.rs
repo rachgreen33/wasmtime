@@ -303,13 +303,32 @@ pub extern "C" fn wasmtime_config_asan_compatible_code_set(c: &mut wasm_config_t
     c.config.asan_compatible_code(enabled);
 }
 
+/// # Safety
+///
+/// The caller must ensure that `target` is non-null, points to an initialized
+/// NUL-terminated C string contained within a single live allocated object of
+/// size at most `isize::MAX` bytes (including the trailing NUL), and that the
+/// string memory is not mutated for the duration of this call.
+// SAFETY: `wasmtime_config_target_set` is a unique C API symbol matching its
+// `extern "C"` declaration in `include/wasmtime/config.h`.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn wasmtime_config_target_set(
     c: &mut wasm_config_t,
     target: *const c_char,
 ) -> Option<Box<wasmtime_error_t>> {
-    let target = CStr::from_ptr(target).to_str().expect("not valid utf-8");
-    handle_result(c.config.target(target), |_cfg| {})
+    // SAFETY: By this function's `# Safety` contract, `target` is non-null,
+    // points to an initialized NUL-terminated C string within a single live
+    // allocation of at most `isize::MAX` bytes, and is not mutated for the
+    // duration of this call. The returned `&CStr` is only read by `to_str()`
+    // before this function returns and does not escape.
+    let target = unsafe { CStr::from_ptr(target) };
+    handle_result(
+        match target.to_str() {
+            Ok(target) => c.config.target(target),
+            Err(e) => Err(e.into()),
+        },
+        |_cfg| {},
+    )
 }
 
 #[unsafe(no_mangle)]
